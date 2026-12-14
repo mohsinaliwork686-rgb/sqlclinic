@@ -1,0 +1,46 @@
+# 4. Parameter sniffing on skewed data
+
+**Endpoint:** `GET /orders/stats?status=OnHold` and `?status=Delivered` ([StatusStats.cs](../../samples/OrderApi/Problems/StatusStats.cs))
+
+## What it is
+
+The endpoint counts and sums orders with one status. EF Core sends the status as a parameter, so SQL Server compiles
+the query once, for the value it sees first ("sniffs" it), caches the plan and reuses it for every value after.
+
+Usually that's what you want. Here the data is skewed: about 94% of orders are `Delivered` and one in 5,000 is
+`OnHold`. There's an index on `Status`, but it doesn't include `Total`.
+
+- Compiled for **`OnHold`**, the plan seeks the status index and does a **key lookup** into the table for each of the
+  handful of matching rows. Ideal for a handful.
+- Reused for **`Delivered`**, the same plan does a key lookup for each of ~235,000 rows on the full seed: hundreds of
+  thousands of random reads where a single scan of the table would have been far cheaper.
+- Compiled for **`Delivered`** first, the plan scans the table. Reused for `OnHold`, it scans the whole table to find
+  50 rows.
+
+Whichever value comes first after a restart, a deploy or a statistics update decides how fast the endpoint is for
+everyone until the plan is next recompiled. That's the classic "it was fine yesterday" problem.
+
+**A note on SQL Server 2022.** Its parameter-sensitive plan optimisation can keep a few plans for one query when a
+parameter's values are skewed, which softens exactly this. It only exists at compatibility level 160, and most
+production databases run lower. The sample turns it off (`PARAMETER_SENSITIVE_PLAN_OPTIMIZATION = OFF`) so the problem
+behaves as it does there; it's also no help when the skew is across ranges rather than equality.
+
+## How it shows up
+
+- **In the plan cache:** one plan for the query, with the execution count of both values. Which plan it is depends on
+  which value came first. The test `ParameterSniffingTests` clears the cache, runs `OnHold` then `Delivered` and
+  finds a seek with key lookups reused; clears it again, runs `Delivered` first and finds a scan; and checks that
+  `Delivered` read far more pages through the borrowed plan than through its own.
+- **In Query Store:** more than one plan for the same query over time, with very different average durations or
+  reads per plan. The day 2 reader lists plans per query; the day 3 report flags the variance.
+
+## The fix
+
+It depends on the query, which is why this one needs a person:
+
+- **An index that covers the query** (`Status` including `Total`) makes the lookups disappear, and the seek is right
+  for every value. The best fix here.
+- **`OPTION (RECOMPILE)`** for a query that runs rarely and whose values vary wildly: a fresh plan per value, at the
+  cost of a compile per call.
+- **`OPTIMIZE FOR`** a typical value, or separate queries for the known-rare values.
+- **Forcing a plan in Query Store** when one plan is good enough for everything and you can't change the code yet.
