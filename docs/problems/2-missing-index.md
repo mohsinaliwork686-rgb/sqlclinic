@@ -16,10 +16,12 @@ table to prove there's no second one.
 
 - **In the plan:** a `Clustered Index Scan` of `PK_Customers` with a predicate on `Email`, where a seek was expected.
   The test `MissingIndexTests` reads the cached plan and asserts exactly that.
-- **In the plan's own advice:** SQL Server writes a `<MissingIndexes>` element into the plan XML, with the column it
-  wanted and an estimated improvement. The day 3 report reads it.
+- **Not in the plan's own advice.** SQL Server writes a `<MissingIndexes>` hint into many plans, but this query is
+  simple enough to get a *trivial* plan (`StatementOptmLevel="TRIVIAL"`), and trivial plans skip the missing-index
+  check. The plan scans 100,000 rows and says nothing. The test asserts that too, because it means the clinic can't
+  rely on the hint: it has to see a scan of a big table with a predicate on a column no index starts with.
 - **In Query Store:** high logical reads per execution (every page of the table) for a query that returns one row.
-- **In `sys.dm_db_missing_index_details`,** after the query has run a few times.
+- **Not in `sys.dm_db_missing_index_details` either,** for the same reason: it's fed by the same check.
 
 ## The fix
 
