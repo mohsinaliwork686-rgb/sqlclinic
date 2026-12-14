@@ -5,17 +5,18 @@ using OrderApi.Problems;
 using OrderApi.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
-var connectionString = OrderDatabase.ConnectionString(builder.Configuration);
 
 // `dotnet run --project samples/OrderApi -- seed [--small]` recreates the database, loads it and exits.
 if (args is ["seed", .. var seedArgs])
 {
     var size = seedArgs.Contains("--small") ? SeedSize.Small : SeedSize.Full;
-    await Seeder.RunAsync(connectionString, size, Console.Out);
+    await Seeder.RunAsync(OrderDatabase.ConnectionString(builder.Configuration), size, Console.Out);
     return;
 }
 
-builder.Services.AddDbContext<OrderDb>(options => options.UseSqlServer(connectionString));
+// Read when the first context is made, so the configuration is final (the tests point it at their own server).
+builder.Services.AddDbContext<OrderDb>((services, options) =>
+    options.UseSqlServer(OrderDatabase.ConnectionString(services.GetRequiredService<IConfiguration>())));
 
 var app = builder.Build();
 
