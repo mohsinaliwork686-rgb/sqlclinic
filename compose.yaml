@@ -1,0 +1,27 @@
+# SQL Server for the sample. Start it, seed it, run the API:
+#   cp .env.example .env    (optional: change the password)
+#   docker compose up -d
+#   dotnet run --project samples/OrderApi -- seed
+#   dotnet run --project samples/OrderApi
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sqlclinic-sql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQLCLINIC_SA_PASSWORD:-Clinic-local-only-1}
+      MSSQL_MEMORY_LIMIT_MB: 4096
+    ports:
+      - "${SQLCLINIC_SQL_PORT:-1433}:1433"
+    volumes:
+      - sqlclinic-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  sqlclinic-data:
