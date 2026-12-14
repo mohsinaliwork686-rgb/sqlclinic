@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/OrderApi/OrderApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SqlClinic.SqlServerTests/SqlClinic.SqlServerTests.csproj" />
+    <Project Path="tests/SqlClinic.Tests/SqlClinic.Tests.csproj" />
+  </Folder>
+</Solution>
