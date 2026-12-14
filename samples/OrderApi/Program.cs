@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
 using OrderApi.Data;
+using OrderApi.Problems;
 using OrderApi.Seeding;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,7 +19,8 @@ builder.Services.AddDbContext<OrderDb>(options => options.UseSqlServer(connectio
 
 var app = builder.Build();
 
-app.MapGet("/", () => "OrderApi, the sqlclinic sample");
+app.MapGet("/", () => "OrderApi, the sqlclinic sample. Its five planted problems are in docs/problems.");
+app.MapProblems();
 
 app.Run();
 
