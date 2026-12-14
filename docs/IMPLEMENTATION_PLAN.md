@@ -181,3 +181,26 @@ report, and a last pass over the docs.
 - Wait statistics from Query Store (`sys.query_store_wait_stats`).
 
 ## 13. What changed and why
+
+**Day 1.**
+
+- **Seeding is faster than planned.** The plan expected minutes; the full seed is 984,786 rows in 47 seconds on an
+  Intel laptop with 16 GB, 42 of them in `SqlBulkCopy` (order lines are 32). Foreign keys are checked as rows
+  arrive (`CheckConstraints`), so they stay trusted and the optimiser can use them, and statistics are rebuilt with
+  `FULLSCAN` at the end so plans don't depend on when auto-update happens to run.
+- **The missing index leaves no hint.** I expected SQL Server's own `<MissingIndexes>` advice in the email lookup's
+  plan. A one-table query gets a *trivial* plan, and trivial plans skip that check, so the plan scans 100,000 rows and
+  says nothing, and `sys.dm_db_missing_index_details` stays empty too. The test now asserts the silence, and day 3's
+  report can't lean on the hint: it has to see a scan of a big table with a predicate on a column no index starts with.
+- **Parameter-sensitive plans are off in the sample.** SQL Server 2022 at compatibility level 160 can keep several
+  plans for a skewed equality parameter, which would hide problem 4. Most production databases run at a lower level,
+  so the sample turns it off and says so in problem 4's doc, and a test checks the setting.
+- **Problem 4 is big on the full seed.** One run on the laptop: `Delivered` through `OnHold`'s plan took 909 ms and
+  750,023 logical reads; through its own plan, 90 ms and 1,899 reads. Day 4's benchmark measures it properly.
+- **Finding a statement in the plan cache needs the plan's database, not the text's.** `sys.dm_exec_sql_text` has no
+  database id for prepared statements, which is everything EF Core sends, so the tests filter on
+  `sys.dm_exec_plan_attributes` instead. Day 3's plan reader will need the same.
+- **Tests that read the plan cache run one at a time.** They share the server's cache, so the SQL Server test project
+  turns off parallel tests. The whole suite takes about a minute locally, a third of it starting SQL Server.
+- **The API reads its connection string when the first context is made,** not at startup, so the tests'
+  `WebApplicationFactory` can point it at the container.
