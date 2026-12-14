@@ -1,0 +1,26 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet restore SqlClinic.slnx
+      - name: check formatting
+        run: dotnet format SqlClinic.slnx --verify-no-changes --no-restore
+      - run: dotnet build SqlClinic.slnx --configuration Release --no-restore
+      # Every test, including the ones that start SQL Server in Docker through Testcontainers.
+      - name: test everything, with SQL Server in Docker
+        run: dotnet test --solution SqlClinic.slnx --configuration Release --no-build
