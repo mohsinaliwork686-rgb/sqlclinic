@@ -10,6 +10,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Clinic.EfCore\Clinic.EfCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="SqlClinic.Tests" />
     <InternalsVisibleTo Include="SqlClinic.SqlServerTests" />
   </ItemGroup>
