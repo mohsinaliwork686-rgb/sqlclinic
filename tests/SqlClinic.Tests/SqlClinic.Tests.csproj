@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\samples\OrderApi\OrderApi.csproj" />
+    <ProjectReference Include="..\..\src\Clinic.EfCore\Clinic.EfCore.csproj" />
   </ItemGroup>
 
 </Project>
