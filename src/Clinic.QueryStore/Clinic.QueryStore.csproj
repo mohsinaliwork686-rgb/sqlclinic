@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>SqlClinic.QueryStore</RootNamespace>
+    <Description>Reads SQL Server's Query Store: the queries that cost the most, and the plans each one has used.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- SqlClient 6.1 brings 9.0.11, which has known vulnerabilities. ASP.NET Core apps get a newer one from the
+         framework; a plain library has to ask for it. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+
+</Project>
