@@ -10,6 +10,8 @@ public static class ProblemEndpoints
         // 1. N+1 queries.
         app.MapGet("/orders/recent", async (OrderDb db, int? take, CancellationToken ct) =>
             Results.Ok(await RecentOrders.SlowAsync(db, Math.Clamp(take ?? 50, 1, RecentOrders.MaxTake), ct)));
+        app.MapGet("/orders/recent/fixed", async (OrderDb db, int? take, CancellationToken ct) =>
+            Results.Ok(await RecentOrders.FixedAsync(db, Math.Clamp(take ?? 50, 1, RecentOrders.MaxTake), ct)));
 
         // 2. Missing index.
         app.MapGet("/customers/by-email", async (OrderDb db, string? email, CancellationToken ct) =>

@@ -31,6 +31,17 @@ public static class RecentOrders
         return orders.Select(ToRecentOrder).ToList();
     }
 
+    /// <summary>The fix: project the orders and their lines in one query, one command whatever <c>take</c> is.</summary>
+    public static Task<List<RecentOrder>> FixedAsync(OrderDb db, int take, CancellationToken cancellationToken = default) =>
+        db.Orders
+            .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
+            .Take(take)
+            .Select(o => new RecentOrder(
+                o.Id, o.OrderDate, o.Status.ToString(), o.Total,
+                o.Lines.OrderBy(l => l.Id).Select(l => new RecentOrderLine(l.ProductId, l.Quantity, l.UnitPrice)).ToList()))
+            .ToListAsync(cancellationToken);
+
     private static RecentOrder ToRecentOrder(Order order) =>
         new(order.Id, order.OrderDate, order.Status.ToString(), order.Total,
             order.Lines.OrderBy(l => l.Id).Select(l => new RecentOrderLine(l.ProductId, l.Quantity, l.UnitPrice)).ToList());
