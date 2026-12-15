@@ -204,3 +204,34 @@ report, and a last pass over the docs.
   turns off parallel tests. The whole suite takes about a minute locally, a third of it starting SQL Server.
 - **The API reads its connection string when the first context is made,** not at startup, so the tests'
   `WebApplicationFactory` can point it at the container.
+
+**Day 2.**
+
+- **The N+1 fix came with the detector.** The detector has to be shown not flagging a fix, so problem 1's fix is in
+  today, as `/orders/recent/fixed`: a projection of the orders and their lines, one command whatever `take` is. The
+  tests also run `Include` (one command) and `Include` with `AsSplitQuery` (two), and none of the three is flagged.
+  Fixes for problems 2 to 5 stay on day 3.
+- **Shapes are worked out when a scope ends, not per command.** The interceptor only appends the command text to the
+  scope's list, so the cost on the hot path is a lock and an append. Reader, scalar and non-query commands all count;
+  commands outside any scope (startup, a background loop nobody scoped) are ignored rather than guessed at.
+- **Scopes flow with `AsyncLocal`,** so a scope opened in middleware covers everything the request awaits, and
+  concurrent requests don't mix; a test runs three scopes at once on interleaved awaits to prove it. Nested scopes
+  count to the innermost one.
+- **A request's scope is named by method and path,** such as `GET /orders/recent`. That's enough per request, but two
+  requests to `/customers/1` and `/customers/2` get different names; grouping findings across requests would want the
+  route pattern instead. Left for the report, which will group by shape anyway.
+- **The text filter on Query Store escapes `LIKE`'s wildcards.** EF Core's SQL is full of square brackets, and `LIKE`
+  reads `[o]` as a character class, so an unescaped `"[o].[Status] = @"` wouldn't match the very text it was copied
+  from. The plans-per-query test filters on exactly that text.
+- **Totals are averages times counts.** Query Store keeps an average per plan per interval, so the reader multiplies
+  back and sums over plans and intervals. The tests check exact execution counts, and that a query run 7 times and
+  one run 3 times come back as 7 and 3.
+- **Two plans for problem 4, seen in Query Store.** Run `OnHold` then `Delivered`, clear the plan cache, run
+  `Delivered` then `OnHold`: Query Store keeps one query with two plans, two executions each, and the plan compiled
+  for `OnHold` (with its key lookups) averages more than ten times the reads of the scan. That's the evidence the day
+  3 report will use.
+- **A plain library needs a newer `System.Security.Cryptography.Pkcs`.** `Microsoft.Data.SqlClient` 6.1 brings
+  9.0.11, which has known vulnerabilities, and warnings are errors here. ASP.NET Core apps get a newer one from the
+  framework; `Clinic.QueryStore` asks for 10.0.15 itself.
+- **Tests:** 29 without Docker, 38 against SQL Server, about 30 seconds for the lot locally, most of it starting the
+  container.
