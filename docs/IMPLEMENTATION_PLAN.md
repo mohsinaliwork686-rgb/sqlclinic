@@ -235,3 +235,59 @@ report, and a last pass over the docs.
   framework; `Clinic.QueryStore` asks for 10.0.15 itself.
 - **Tests:** 29 without Docker, 38 against SQL Server, about 30 seconds for the lot locally, most of it starting the
   container.
+
+**Day 3.**
+
+- **Problem 2's fix reads a copy of the table.** An index is a change to the table, so putting it on
+  `dbo.Customers` would fix the broken endpoint too. The seeder copies the customers, on the server, into
+  `fixed.Customers` with `IX_Customers_Email`, and `/customers/by-email/fixed` runs the same LINQ query against it:
+  same rows, same query, the index the only difference. Problem 2's doc says so; in a real app it's one
+  `CREATE INDEX`.
+- **Problem 4's fix is a plan per status, not the covering index.** The covering index is the better fix, and the
+  report suggests it, but it would change the broken endpoint's plan as well. `/orders/stats/fixed` compares with
+  `EF.Constant(status)`, so each of the five statuses is its own query with its own plan, whichever runs first. Fine
+  for an enum of five; for free-text values it would flood the plan cache, and the doc says so.
+- **The `report` command runs its own workload.** The detector's findings live in the API's process, so a command
+  that only read Query Store couldn't see them. `report` empties the sample database's Query Store and plan cache,
+  starts the API on a free local port, calls each problem's endpoint and its fix through real HTTP (so each request is
+  a detector scope), then reads Query Store and writes the report. The rare status goes first, as after a restart, so
+  problem 4 shows the way it does in production. A running API also serves `/clinic/report` on what it has seen.
+- **The plan alone isn't enough; the report reads the schema too.** A plan says which index it scanned, not which
+  other indexes exist or which columns are `nvarchar(max)`. `DatabaseSchema` reads the user tables, their row counts,
+  indexes (keys and includes) and column types, and the rules use both.
+- **The rules read shape, not cost.** A missing index is a scan of a table of at least 1,000 rows that expects to keep
+  at most 10% of them, filtering on a column no index starts with. A function on a column is a function or
+  `CONVERT_IMPLICIT` around a table's column in a scan's predicate; a conversion of a parameter or a count doesn't
+  count, and neither does problem 1's fix's `CONVERT` in the select list, which SQL Server only warns may skew an
+  estimate. Each threshold is in `ReportOptions`.
+- **SQL Server's missing-index hints are findings only for a column no index starts with.** The scan the `Delivered`
+  status compiles to, in both the broken and the fixed endpoint, carries a hint for `(Status) INCLUDE (Total)`, and
+  the fixed price list one for `(CategoryId) INCLUDE (Sku, Name, Price)`, at 83 to 98%. Both columns already lead an
+  index, so the hints are about covering the query: the report lists them as notes under the query, where they're
+  true and useful, rather than flag two fixes for a problem they don't have.
+- **Key lookups are evidence, not findings.** They're the right plan for a few rows (problem 2's fix does one), so
+  the report shows them in operators and uses the columns a lookup fetches to write the covering-index fix for a plan
+  that depends on the value.
+- **Plan variance needed each plan's range, not just its average.** Run the rare status first and Query Store keeps
+  one plan, so "several plans" alone would miss it. The reader now returns each plan's fewest and most reads and
+  rows, and the report flags a plan whose reads range ten times wider than its rows (1,000 pages at least), as well as
+  plans ten times apart. A scan compiled for `Delivered` reads the same for every status, so on its own it looks like
+  any scan; the report sees sniffing once the lookup plan has run or Query Store has kept both. The doc says so.
+- **Over-fetching isn't in the reads here.** The descriptions fit in the row, and the slow list and the fix both find
+  their products through the category index and a key lookup each, so they read about the same pages: 1,600 and
+  1,583 a run on the full seed. The report reads the large column in what the query returns, the rows a run and the
+  plan's row size (4,266 bytes against 232), and says it can't see whether the caller shows the column.
+- **The seeder rebuilds the indexes after the load.** On the full seed the monthly report scanned `PK_Orders`, not
+  `IX_Orders_OrderDate` as its doc says: rows arrive in id order, so the date index filled in random order, split its
+  pages and came out at 2,240 pages, 56% full, bigger than the table's 1,899. Rebuilt it's 856, and the scan is of the
+  index again (848 reads a run; the range reads 27). It costs about two seconds. Day 1's problem 4 numbers move with
+  it: `Delivered` through `OnHold`'s plan read 749,605 pages, through its own 1,464.
+- **Plans are fixtures.** The tests without Docker read thirteen plans captured from SQL Server 2022 on the small seed,
+  as Query Store kept them: one or two for each problem and each fix, and an implicit conversion.
+- **The monthly endpoints check the year as well as the month,** 1900 to 2100, both the broken one and the fix:
+  the fix makes a `DateTime` from them, and a year out of range would be a 500 rather than a 400.
+- **The report on the full seed** read 15 queries and 38 requests in about five seconds and found the five problems,
+  costliest first: the status plan (189 to 749,605 reads), the email scan (1,357 reads to find one customer), the
+  price list's descriptions (493 rows, about 2 MB a run), `DATEPART` on the order date, and the N+1 (150 runs of the
+  lines query). It flagged none of the fixes.
+- **Tests:** 71 without Docker, 57 against SQL Server, about 35 seconds for the lot locally.
