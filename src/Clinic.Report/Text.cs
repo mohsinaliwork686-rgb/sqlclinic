@@ -42,8 +42,32 @@ internal static class Text
         return trimmed;
     }
 
-    /// <summary>The statement on one line, cut to a length a list can show.</summary>
+    /// <summary>
+    /// The statement on one line, cut to a length a list can show. When it's too long, the start and the
+    /// <c>WHERE</c> clause are kept, since that's what tells two similar queries apart.
+    /// </summary>
     public static string OneLine(string sql, int max = 110)
+    {
+        var text = Collapse(sql);
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        var where = text.IndexOf(" WHERE ", StringComparison.OrdinalIgnoreCase);
+        if (where < max / 2)
+        {
+            return Cut(text, max);
+        }
+
+        var head = Cut(text[..where], 45);
+        return $"{head} {Cut(text[(where + 1)..], max - head.Length - 1)}";
+    }
+
+    private static string Cut(string text, int max) =>
+        text.Length <= max ? text : string.Concat(text.AsSpan(0, max - 3).TrimEnd(), "...");
+
+    private static string Collapse(string sql)
     {
         var line = new StringBuilder(sql.Length);
         foreach (var c in sql)
@@ -61,8 +85,7 @@ internal static class Text
             }
         }
 
-        var text = line.ToString().Trim();
-        return text.Length <= max ? text : string.Concat(text.AsSpan(0, max - 3).TrimEnd(), "...");
+        return line.ToString().Trim();
     }
 
     public static string List(IEnumerable<string> items) => string.Join(", ", items);

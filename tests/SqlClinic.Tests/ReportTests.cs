@@ -153,6 +153,18 @@ public sealed class ReportTests
         Assert.Contains("- **Query 8**, no finding", md, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_long_statement_keeps_its_start_and_its_where_clause_on_one_line()
+    {
+        const string Delivered = "SELECT TOP(2) COUNT(*) AS [Orders], COALESCE(SUM([o0].[Total]), 0.0) AS [Total]\nFROM (\n" +
+            "    SELECT [o].[Total], 1 AS [Key]\n    FROM [Orders] AS [o]\n    WHERE [o].[Status] = 'Delivered'\n) AS [o0]\nGROUP BY [o0].[Key]";
+
+        Assert.Equal(
+            "SELECT TOP(2) COUNT(*) AS [Orders], COALES... WHERE [o].[Status] = 'Delivered' ) AS [o0] GROUP BY [o0].[Key]",
+            Text.OneLine(Delivered));
+        Assert.Equal("SELECT 1 FROM [Orders] WHERE [Id] = @p", Text.OneLine("SELECT 1\n  FROM [Orders]\n  WHERE [Id] = @p"));
+    }
+
     private static ClinicReport Assemble(ReportOptions? options = null) =>
         ClinicReporter.Assemble("localhost,1433", "Orders", At, Schema(), Workload, Scopes, options);
 
