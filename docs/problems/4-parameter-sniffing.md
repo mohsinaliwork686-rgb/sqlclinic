@@ -1,6 +1,7 @@
 # 4. Parameter sniffing on skewed data
 
-**Endpoint:** `GET /orders/stats?status=OnHold` and `?status=Delivered` ([StatusStats.cs](../../samples/OrderApi/Problems/StatusStats.cs))
+**Endpoint:** `GET /orders/stats?status=OnHold` and `?status=Delivered` ([StatusStats.cs](../../samples/OrderApi/Problems/StatusStats.cs)),
+and the fix at `GET /orders/stats/fixed?status=...`
 
 ## What it is
 
@@ -44,3 +45,17 @@ It depends on the query, which is why this one needs a person:
   cost of a compile per call.
 - **`OPTIMIZE FOR`** a typical value, or separate queries for the known-rare values.
 - **Forcing a plan in Query Store** when one plan is good enough for everything and you can't change the code yet.
+
+### Which one the sample uses
+
+`/orders/stats/fixed` uses **per-value plans**. `StatusStats.FixedAsync` compares with `EF.Constant(status)`, so EF
+Core writes the status into the SQL as a literal (`WHERE [o].[Status] = 'OnHold'`). Each of the five statuses is its
+own query with its own plan, compiled for that value: a seek and a few key lookups for `OnHold`, a scan for
+`Delivered`, whichever runs first. Five values means five small plans in the cache. It's safe because the value is an
+enum the endpoint has already parsed, never free text; with a column of thousands of values this would flood the plan
+cache, and `OPTION (RECOMPILE)` or the index would be the answer.
+
+The covering index is still the better fix here, and it's what the clinic's report suggests: it reads the columns the
+key lookup fetches (`Total`) from the plan. But an index on `dbo.Orders` changes the plan of the broken endpoint too,
+so the sample can't add it without fixing the problem it's there to show. `ParameterSniffingTests` checks that the
+fixed endpoint gets a plan per status in either order, and that it agrees with the slow one for every status.

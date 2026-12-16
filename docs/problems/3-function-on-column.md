@@ -1,6 +1,7 @@
 # 3. A function on a column
 
-**Endpoint:** `GET /reports/monthly-sales?year=2025&month=3` ([MonthlySales.cs](../../samples/OrderApi/Problems/MonthlySales.cs))
+**Endpoint:** `GET /reports/monthly-sales?year=2025&month=3` ([MonthlySales.cs](../../samples/OrderApi/Problems/MonthlySales.cs)),
+and the fix at `GET /reports/monthly-sales/fixed?year=2025&month=3`
 
 ## What it is
 

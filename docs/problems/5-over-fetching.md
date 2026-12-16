@@ -1,6 +1,7 @@
 # 5. Over-fetching columns
 
-**Endpoint:** `GET /products/price-list?category=3` ([PriceList.cs](../../samples/OrderApi/Problems/PriceList.cs))
+**Endpoint:** `GET /products/price-list?category=3` ([PriceList.cs](../../samples/OrderApi/Problems/PriceList.cs)),
+and the fix at `GET /products/price-list/fixed?category=3`
 
 ## What it is
 

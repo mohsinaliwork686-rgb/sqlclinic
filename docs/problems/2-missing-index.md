@@ -1,6 +1,7 @@
 # 2. A missing index
 
-**Endpoint:** `GET /customers/by-email?email=...` ([CustomerLookup.cs](../../samples/OrderApi/Problems/CustomerLookup.cs))
+**Endpoint:** `GET /customers/by-email?email=...` ([CustomerLookup.cs](../../samples/OrderApi/Problems/CustomerLookup.cs)),
+and the fix at `GET /customers/by-email/fixed?email=...`
 
 ## What it is
 
@@ -28,3 +29,18 @@ table to prove there's no second one.
 `CREATE UNIQUE INDEX IX_Customers_Email ON dbo.Customers (Email)`, declared in the EF model with
 `HasIndex(c => c.Email).IsUnique()`. The scan becomes a seek of two or three pages. Unique because emails are, and
 because it tells the optimiser so.
+
+### How the sample shows it
+
+An index is a change to the table, not to the query, so it can't sit behind its own endpoint: put it on
+`dbo.Customers` and the broken endpoint is fixed too. The sample keeps the broken table as it is and adds a copy:
+
+- `fixed.Customers` has the same columns and, row for row, the same customers (the seeder copies them on the server
+  after the bulk load), plus `IX_Customers_Email`. It's mapped as `IndexedCustomer` in
+  [OrderDb.cs](../../samples/OrderApi/Data/OrderDb.cs).
+- `/customers/by-email/fixed` runs the same LINQ query against it. The only difference between the two endpoints is
+  the index, so the comparison is fair: same rows, same query, same plan shape apart from the seek.
+- `dbo.Customers` still has no index on `Email`, and `MissingIndexTests` checks both: the broken lookup scans, the
+  fixed one seeks `IX_Customers_Email` and reads a handful of pages, and the two tables hold the same rows.
+
+In a real app there's one table and the fix is the one `CREATE INDEX`, or the `HasIndex` line and a migration.

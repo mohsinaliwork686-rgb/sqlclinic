@@ -1,6 +1,7 @@
 # 1. N+1 queries
 
-**Endpoint:** `GET /orders/recent?take=50` ([RecentOrders.cs](../../samples/OrderApi/Problems/RecentOrders.cs))
+**Endpoint:** `GET /orders/recent?take=50` ([RecentOrders.cs](../../samples/OrderApi/Problems/RecentOrders.cs)),
+and the fix at `GET /orders/recent/fixed?take=50`
 
 ## What it is
 
