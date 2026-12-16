@@ -22,6 +22,9 @@ table to prove there's no second one.
   check. The plan scans 100,000 rows and says nothing. The test asserts that too, because it means the clinic can't
   rely on the hint: it has to see a scan of a big table with a predicate on a column no index starts with.
 - **In Query Store:** high logical reads per execution (every page of the table) for a query that returns one row.
+- **In the clinic's report:** a missing-index finding from the scan itself: 100,000 rows read to keep about 1, a
+  predicate on `Email`, and no index on `dbo.Customers` that starts with it. The report says the plan is trivial, which
+  is why there's no hint, and suggests `CREATE INDEX IX_Customers_Email ON dbo.Customers (Email)`.
 - **Not in `sys.dm_db_missing_index_details` either,** for the same reason: it's fed by the same check.
 
 ## The fix

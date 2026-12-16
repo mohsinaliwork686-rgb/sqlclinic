@@ -33,7 +33,12 @@ behaves as it does there; it's also no help when the skew is across ranges rathe
   finds a seek with key lookups reused; clears it again, runs `Delivered` first and finds a scan; and checks that
   `Delivered` read far more pages through the borrowed plan than through its own.
 - **In Query Store:** more than one plan for the same query over time, with very different average durations or
-  reads per plan. The day 2 reader lists plans per query; the day 3 report flags the variance.
+  reads per plan. Or one plan whose reads range far wider than its rows: on the full seed, compiled for `OnHold`, it
+  read 189 pages for `OnHold` and 749,605 for `Delivered`, one row back each time.
+- **In the clinic's report:** a finding for either shape of that, with each plan's compiled value, its operators (the
+  key lookup and the column it fetches) and its reads. A scan compiled for `Delivered` and reused for `OnHold` reads the
+  same for both, so on its own it looks like any other scan: the report sees sniffing once the lookup plan has run, or
+  Query Store has kept both plans.
 
 ## The fix
 

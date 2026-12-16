@@ -29,5 +29,6 @@ Load the lines with the orders: `.Include(o => o.Lines)` for one query with a jo
 queries with no duplicated order columns, or project straight into the response shape with `.Select(...)`. One or two
 round trips whatever `take` is.
 
-The clinic's N+1 detector (day 2) finds this from the commands themselves: it groups a request's commands by their
-SQL shape and flags a shape that repeats.
+The clinic's N+1 detector finds this from the commands themselves: it groups a request's commands by their SQL shape
+and flags a shape that repeats. The report adds Query Store's count for that shape, and says the plan is fine: every
+one of the commands seeks.

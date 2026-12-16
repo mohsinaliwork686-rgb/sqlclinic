@@ -19,7 +19,13 @@ each one costs extra reads.
   fields.
 - **In bytes received:** `SqlConnection` statistics show the price list's query receiving many times the bytes of a
   query for just the three columns. The test `OverFetchingTests` asserts at least ten times.
-- **In Query Store:** logical reads (including LOB reads) out of proportion to the rows returned.
+- **Not in Query Store's reads, here.** The descriptions fit in the row, and both the slow list and the fix find their
+  products through the category index and a key lookup per product, so they read about the same pages (1,600 and 1,583
+  a run on the full seed). The difference is in what's sent, and in the plan's estimated row size: 4,266 bytes against
+  232.
+- **In the clinic's report:** a finding for a large-value column (`Description`, `nvarchar(max)`) in what a query
+  returns, for a list of about 500 rows a run. The report can't see the caller, so it says so: if the list does show
+  the column, it isn't a problem.
 
 ## The fix
 
@@ -32,3 +38,5 @@ db.Products.Where(p => p.CategoryId == categoryId)
 ```
 
 No tracking, no `Description`, and a covering index on `(CategoryId) INCLUDE (Sku, Name, Price)` becomes possible.
+SQL Server suggests that index in the fix's plan, and the report lists it as a note: the fix still does a key lookup per
+product, and the index would remove them.

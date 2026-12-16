@@ -20,7 +20,11 @@ implicit conversion of the column to another type.
 - **In the plan:** an `Index Scan` of `IX_Orders_OrderDate` (every row of the index) with the `DATEPART` predicate,
   where a range would give an `Index Seek`. The test `NonSargableTests` asserts both: the report scans, and the same
   month written as a range seeks into the same index.
-- **In Query Store:** logical reads that grow with the size of the table, not the size of the month.
+- **In Query Store:** logical reads that grow with the size of the table, not the size of the month: 848 pages a run
+  on the full seed, where the range reads 27.
+- **In the clinic's report:** a finding for `DATEPART` on `dbo.Orders.OrderDate`, read from the function around the
+  column in the scan's predicate, with `IX_Orders_OrderDate` named as the index that can't be used, and the range as
+  the fix.
 
 ## The fix
 
