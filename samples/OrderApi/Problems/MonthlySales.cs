@@ -23,4 +23,21 @@ public static class MonthlySales
 
         return new MonthlySalesTotal(year, month, totals?.Orders ?? 0, totals?.Total ?? 0);
     }
+
+    /// <summary>
+    /// The fix: a half-open range on the column itself, from the first of the month to the first of the next, which
+    /// seeks into the index on <c>OrderDate</c> and reads one month of it.
+    /// </summary>
+    public static async Task<MonthlySalesTotal> FixedAsync(OrderDb db, int year, int month, CancellationToken cancellationToken = default)
+    {
+        var from = new DateTime(year, month, 1);
+        var to = from.AddMonths(1);
+        var totals = await db.Orders
+            .Where(o => o.OrderDate >= from && o.OrderDate < to)
+            .GroupBy(o => 1)
+            .Select(g => new { Orders = g.Count(), Total = g.Sum(o => o.Total) })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return new MonthlySalesTotal(year, month, totals?.Orders ?? 0, totals?.Total ?? 0);
+    }
 }

@@ -24,4 +24,20 @@ public static class StatusStats
 
         return new StatusTotal(status.ToString(), totals?.Orders ?? 0, totals?.Total ?? 0);
     }
+
+    /// <summary>
+    /// The fix: a plan per status. <see cref="EF.Constant{T}"/> writes the status into the SQL as a literal, so each of
+    /// the five statuses is its own query with its own plan, compiled for that value: a seek for the rare ones, a scan
+    /// for <c>Delivered</c>. Safe here because the status is an enum with five values, not free text.
+    /// </summary>
+    public static async Task<StatusTotal> FixedAsync(OrderDb db, OrderStatus status, CancellationToken cancellationToken = default)
+    {
+        var totals = await db.Orders
+            .Where(o => o.Status == EF.Constant(status))
+            .GroupBy(o => 1)
+            .Select(g => new { Orders = g.Count(), Total = g.Sum(o => o.Total) })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return new StatusTotal(status.ToString(), totals?.Orders ?? 0, totals?.Total ?? 0);
+    }
 }

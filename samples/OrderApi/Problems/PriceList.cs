@@ -23,4 +23,12 @@ public static class PriceList
 
         return products.Select(p => new PriceListItem(p.Sku, p.Name, p.Price)).ToList();
     }
+
+    /// <summary>The fix: select the three columns the list shows, and nothing else.</summary>
+    public static Task<List<PriceListItem>> FixedAsync(OrderDb db, int categoryId, CancellationToken cancellationToken = default) =>
+        db.Products
+            .Where(p => p.CategoryId == categoryId)
+            .OrderBy(p => p.Sku)
+            .Select(p => new PriceListItem(p.Sku, p.Name, p.Price))
+            .ToListAsync(cancellationToken);
 }
