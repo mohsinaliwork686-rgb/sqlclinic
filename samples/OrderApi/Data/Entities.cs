@@ -10,6 +10,20 @@ public sealed class Customer
     public List<Order> Orders { get; } = [];
 }
 
+/// <summary>
+/// Problem 2's fix: the same customers, row for row, in <c>fixed.Customers</c>, with the index on <c>Email</c> that
+/// <c>dbo.Customers</c> lacks. An index on the one table would fix the broken lookup too, so the sample keeps a copy
+/// to show both side by side. docs/problems/2-missing-index.md says more.
+/// </summary>
+public sealed class IndexedCustomer
+{
+    public int Id { get; set; }
+    public required string Name { get; set; }
+    public required string Email { get; set; }
+    public required string Country { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
 public sealed class Product
 {
     public int Id { get; set; }

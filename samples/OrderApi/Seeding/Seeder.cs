@@ -32,13 +32,14 @@ public static class Seeder
         await WriteAsync(connection, "Products", data.Products, ProductColumns, log, cancellationToken);
         await WriteAsync(connection, "Orders", data.Orders, OrderColumns, log, cancellationToken);
         await WriteAsync(connection, "OrderLines", data.Lines, LineColumns, log, cancellationToken);
+        await CopyCustomersAsync(connection, log, cancellationToken);
         var loaded = load.Elapsed;
 
         // Full statistics now, so plans don't depend on when auto-update happens to run.
         log?.WriteLine("Updating statistics...");
-        foreach (var table in new[] { "Customers", "Products", "Orders", "OrderLines" })
+        foreach (var table in new[] { "dbo.Customers", "dbo.Products", "dbo.Orders", "dbo.OrderLines", "fixed.Customers" })
         {
-            await using var command = new SqlCommand($"UPDATE STATISTICS dbo.{table} WITH FULLSCAN", connection)
+            await using var command = new SqlCommand($"UPDATE STATISTICS {table} WITH FULLSCAN", connection)
             {
                 CommandTimeout = 600,
             };
@@ -91,6 +92,26 @@ public static class Seeder
         }
 
         log?.WriteLine($"  {table}: {rows.Count:N0} rows in {timer.Elapsed.TotalSeconds:N1}s");
+    }
+
+    /// <summary>
+    /// Problem 2's fix reads <c>fixed.Customers</c>: the same rows as <c>dbo.Customers</c>, plus the index on
+    /// <c>Email</c>. Copied on the server, so the two tables can't drift apart.
+    /// </summary>
+    private static async Task CopyCustomersAsync(SqlConnection connection, TextWriter? log, CancellationToken cancellationToken)
+    {
+        var timer = Stopwatch.StartNew();
+        await using var command = new SqlCommand(
+            """
+            INSERT INTO fixed.Customers WITH (TABLOCK) (Id, Name, Email, Country, CreatedAt)
+            SELECT Id, Name, Email, Country, CreatedAt FROM dbo.Customers
+            """,
+            connection)
+        {
+            CommandTimeout = 600,
+        };
+        var rows = await command.ExecuteNonQueryAsync(cancellationToken);
+        log?.WriteLine($"  fixed.Customers: {rows:N0} rows copied in {timer.Elapsed.TotalSeconds:N1}s, for problem 2's fix");
     }
 
     private sealed record Column<T>(string Name, Type Type, Func<T, object> Value);

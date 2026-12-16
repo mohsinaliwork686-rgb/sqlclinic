@@ -9,6 +9,9 @@ public sealed class OrderDb(DbContextOptions<OrderDb> options) : DbContext(optio
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
 
+    /// <summary>Problem 2's fix: <c>fixed.Customers</c>, a copy of the customers with an index on <c>Email</c>.</summary>
+    public DbSet<IndexedCustomer> IndexedCustomers => Set<IndexedCustomer>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Ids come from the seeder, so the same seed gives the same rows, and SqlBulkCopy writes them as they are.
@@ -20,6 +23,17 @@ public sealed class OrderDb(DbContextOptions<OrderDb> options) : DbContext(optio
             // Planted problem 2: no index on Email, so finding a customer by email scans them all.
             customer.Property(c => c.Email).HasMaxLength(200);
             customer.Property(c => c.Country).HasMaxLength(2).IsUnicode(false).IsFixedLength();
+        });
+
+        // Problem 2's fix: the same table and rows in the fixed schema, plus the index dbo.Customers lacks.
+        modelBuilder.Entity<IndexedCustomer>(customer =>
+        {
+            customer.ToTable("Customers", "fixed");
+            customer.Property(c => c.Id).ValueGeneratedNever();
+            customer.Property(c => c.Name).HasMaxLength(100);
+            customer.Property(c => c.Email).HasMaxLength(200);
+            customer.Property(c => c.Country).HasMaxLength(2).IsUnicode(false).IsFixedLength();
+            customer.HasIndex(c => c.Email).IsUnique().HasDatabaseName("IX_Customers_Email");
         });
 
         modelBuilder.Entity<Product>(product =>
