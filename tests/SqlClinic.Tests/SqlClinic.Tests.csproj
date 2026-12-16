@@ -16,6 +16,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\samples\OrderApi\OrderApi.csproj" />
     <ProjectReference Include="..\..\src\Clinic.EfCore\Clinic.EfCore.csproj" />
+    <ProjectReference Include="..\..\src\Clinic.Report\Clinic.Report.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Plans captured from SQL Server 2022 on the small seed, as Query Store kept them. -->
+    <None Include="Plans\*.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
