@@ -69,14 +69,49 @@ public sealed class ParameterSniffingTests(SqlServerFixture sql)
         Assert.Equal(throughLookups, throughScan);
     }
 
+    [Theory]
+    [InlineData(OrderStatus.OnHold, OrderStatus.Delivered)]
+    [InlineData(OrderStatus.Delivered, OrderStatus.OnHold)]
+    public async Task The_fix_gives_each_status_its_own_plan_whichever_comes_first(OrderStatus first, OrderStatus second)
+    {
+        await sql.ClearPlanCacheAsync();
+
+        await RunFixedAsync(first);
+        await RunFixedAsync(second);
+
+        var onHold = Assert.Single(await sql.FindAsync("FROM [Orders]", "[Status] = 'OnHold'"));
+        var delivered = Assert.Single(await sql.FindAsync("FROM [Orders]", "[Status] = 'Delivered'"));
+        Assert.Contains(new PlanOperator("Index Seek", "Orders", "IX_Orders_Status"), onHold.Operators);
+        Assert.Contains(onHold.Operators, op => op.Operation == "Key Lookup");
+        Assert.Contains(delivered.Operators, op => op is { Operation: "Clustered Index Scan", Table: "Orders" });
+        Assert.DoesNotContain(delivered.Operators, op => op.Operation == "Key Lookup");
+        Assert.Empty(await sql.FindAsync("FROM [Orders]", "[Status] = @"));
+    }
+
     [Fact]
-    public async Task The_endpoint_answers_per_status_and_refuses_an_unknown_one()
+    public async Task The_fix_agrees_with_the_slow_version_for_every_status()
+    {
+        foreach (var status in Enum.GetValues<OrderStatus>())
+        {
+            var expected = sql.Seed.Orders.Where(o => o.Status == status).ToList();
+
+            var fixedTotal = await RunFixedAsync(status);
+
+            Assert.Equal(new StatusTotal(status.ToString(), expected.Count, expected.Sum(o => o.Total)), fixedTotal);
+            Assert.Equal(fixedTotal, await RunAsync(status));
+        }
+    }
+
+    [Theory]
+    [InlineData("/orders/stats")]
+    [InlineData("/orders/stats/fixed")]
+    public async Task The_endpoint_answers_per_status_and_refuses_an_unknown_one(string path)
     {
         using var api = new ApiFactory(sql);
         using var client = api.CreateClient();
 
-        var onHold = await client.GetFromJsonAsync<StatusTotal>("/orders/stats?status=onhold", TestContext.Current.CancellationToken);
-        var unknown = await client.GetAsync("/orders/stats?status=lost", TestContext.Current.CancellationToken);
+        var onHold = await client.GetFromJsonAsync<StatusTotal>($"{path}?status=onhold", TestContext.Current.CancellationToken);
+        var unknown = await client.GetAsync($"{path}?status=lost", TestContext.Current.CancellationToken);
 
         Assert.Equal(sql.Seed.Orders.Count(o => o.Status == OrderStatus.OnHold), onHold!.Orders);
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
@@ -86,5 +121,11 @@ public sealed class ParameterSniffingTests(SqlServerFixture sql)
     {
         await using var db = sql.NewDb();
         return await StatusStats.SlowAsync(db, status, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<StatusTotal> RunFixedAsync(OrderStatus status)
+    {
+        await using var db = sql.NewDb();
+        return await StatusStats.FixedAsync(db, status, TestContext.Current.CancellationToken);
     }
 }

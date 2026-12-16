@@ -1,7 +1,6 @@
 using System.Net.Http.Json;
 
 using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
 
 using OrderApi.Problems;
 
@@ -24,11 +23,7 @@ public sealed class OverFetchingTests(SqlServerFixture sql)
         var slowBytes = BytesReceived(connection);
 
         connection.ResetStatistics();
-        var needed = await db.Products
-            .Where(p => p.CategoryId == Category)
-            .OrderBy(p => p.Sku)
-            .Select(p => new PriceListItem(p.Sku, p.Name, p.Price))
-            .ToListAsync(TestContext.Current.CancellationToken);
+        var needed = await PriceList.FixedAsync(db, Category, TestContext.Current.CancellationToken);
         var neededBytes = BytesReceived(connection);
 
         Assert.Equal(needed, slow);
@@ -49,12 +44,28 @@ public sealed class OverFetchingTests(SqlServerFixture sql)
     }
 
     [Fact]
-    public async Task The_endpoint_lists_the_category_in_sku_order()
+    public async Task The_fix_selects_only_the_three_columns()
+    {
+        await sql.ClearPlanCacheAsync();
+        await using (var db = sql.NewDb())
+        {
+            await PriceList.FixedAsync(db, Category, TestContext.Current.CancellationToken);
+        }
+
+        var plan = Assert.Single(await sql.FindAsync("FROM [Products]", "[CategoryId] = @"));
+        Assert.Contains("SELECT [p].[Sku], [p].[Name], [p].[Price]\nFROM [Products]", plan.Text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Description", plan.Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/products/price-list")]
+    [InlineData("/products/price-list/fixed")]
+    public async Task The_endpoint_lists_the_category_in_sku_order(string path)
     {
         using var api = new ApiFactory(sql);
         using var client = api.CreateClient();
 
-        var items = await client.GetFromJsonAsync<List<PriceListItem>>($"/products/price-list?category={Category}", TestContext.Current.CancellationToken);
+        var items = await client.GetFromJsonAsync<List<PriceListItem>>($"{path}?category={Category}", TestContext.Current.CancellationToken);
 
         var expected = sql.Seed.Products.Where(p => p.CategoryId == Category).OrderBy(p => p.Sku, StringComparer.Ordinal).ToList();
         Assert.Equal(expected.Select(p => p.Sku), items!.Select(i => i.Sku));
