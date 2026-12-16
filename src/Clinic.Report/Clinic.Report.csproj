@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>SqlClinic.Report</RootNamespace>
+    <Description>Reads plans from Query Store, puts them together with the N+1 detector's findings, and writes a report with the evidence for each finding.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- SqlClient 6.1 brings 9.0.11, which has known vulnerabilities; a plain library has to ask for a newer one. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Clinic.EfCore\Clinic.EfCore.csproj" />
+    <ProjectReference Include="..\Clinic.QueryStore\Clinic.QueryStore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SqlClinic.Tests" />
+  </ItemGroup>
+
+</Project>

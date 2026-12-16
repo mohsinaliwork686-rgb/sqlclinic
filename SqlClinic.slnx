@@ -5,6 +5,7 @@
   <Folder Name="/src/">
     <Project Path="src/Clinic.EfCore/Clinic.EfCore.csproj" />
     <Project Path="src/Clinic.QueryStore/Clinic.QueryStore.csproj" />
+    <Project Path="src/Clinic.Report/Clinic.Report.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SqlClinic.SqlServerTests/SqlClinic.SqlServerTests.csproj" />
