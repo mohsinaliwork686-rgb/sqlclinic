@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Clinic.EfCore\Clinic.EfCore.csproj" />
+    <ProjectReference Include="..\..\src\Clinic.Report\Clinic.Report.csproj" />
   </ItemGroup>
 
   <ItemGroup>
