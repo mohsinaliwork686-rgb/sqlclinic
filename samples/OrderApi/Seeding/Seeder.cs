@@ -35,15 +35,18 @@ public static class Seeder
         await CopyCustomersAsync(connection, log, cancellationToken);
         var loaded = load.Elapsed;
 
-        // Full statistics now, so plans don't depend on when auto-update happens to run.
-        log?.WriteLine("Updating statistics...");
+        // Rows arrive in id order, so an index on anything else (a date, a customer) fills in random order, splits its
+        // pages and ends up half empty: bigger than the table itself. Rebuilt, it's as full as a maintained table's, and
+        // the optimiser weighs the indexes the way it would in production. Then full statistics, so plans don't depend
+        // on when auto-update happens to run.
+        log?.WriteLine("Rebuilding indexes and updating statistics...");
         foreach (var table in new[] { "dbo.Customers", "dbo.Products", "dbo.Orders", "dbo.OrderLines", "fixed.Customers" })
         {
-            await using var command = new SqlCommand($"UPDATE STATISTICS {table} WITH FULLSCAN", connection)
+            foreach (var sql in new[] { $"ALTER INDEX ALL ON {table} REBUILD", $"UPDATE STATISTICS {table} WITH FULLSCAN" })
             {
-                CommandTimeout = 600,
-            };
-            await command.ExecuteNonQueryAsync(cancellationToken);
+                await using var command = new SqlCommand(sql, connection) { CommandTimeout = 600 };
+                await command.ExecuteNonQueryAsync(cancellationToken);
+            }
         }
 
         var report = new SeedReport(data.TotalRows, generated, loaded, total.Elapsed);
