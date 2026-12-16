@@ -90,6 +90,26 @@ public sealed class QueryStoreTests(SqlServerFixture sql)
     }
 
     [Fact]
+    public async Task One_plan_reused_for_both_statuses_reads_a_few_pages_for_one_and_thousands_for_the_other()
+    {
+        await ClearQueryStoreAsync();
+        await sql.ClearPlanCacheAsync();
+        await StatusAsync(OrderStatus.OnHold);
+        await StatusAsync(OrderStatus.Delivered);
+        await _reader.FlushAsync(Cancel);
+
+        var query = Assert.Single(await _reader.TopQueriesAsync(textContains: "[o].[Status] = @", cancellationToken: Cancel));
+        var plan = Assert.Single(await _reader.PlansAsync(query.QueryId, Cancel));
+
+        // One row back each time, an aggregate, so the reads range with the value and not with the result.
+        Assert.Equal((2L, 1L, 1L), (plan.Executions, plan.MinRows, plan.MaxRows));
+        Assert.Equal(1, plan.AverageRows, 3);
+        Assert.True(plan.MaxLogicalReads > plan.MinLogicalReads * 100,
+            $"The plan read {plan.MinLogicalReads:N0} to {plan.MaxLogicalReads:N0} pages a run.");
+        Assert.InRange(plan.AverageLogicalReads, plan.MinLogicalReads, plan.MaxLogicalReads);
+    }
+
+    [Fact]
     public async Task Since_leaves_out_older_intervals_and_the_reader_leaves_out_its_own_queries()
     {
         await ClearQueryStoreAsync();

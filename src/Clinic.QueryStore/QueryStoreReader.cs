@@ -89,7 +89,12 @@ public sealed class QueryStoreReader(string connectionString)
                 MIN(rs.first_execution_time) AS first_execution,
                 MAX(rs.last_execution_time) AS last_execution,
                 p.is_forced_plan,
-                p.query_plan
+                p.query_plan,
+                MIN(rs.min_logical_io_reads) AS min_reads,
+                MAX(rs.max_logical_io_reads) AS max_reads,
+                SUM(rs.avg_rowcount * rs.count_executions) / NULLIF(SUM(rs.count_executions), 0) AS avg_rows,
+                MIN(rs.min_rowcount) AS min_rows,
+                MAX(rs.max_rowcount) AS max_rows
             FROM sys.query_store_plan AS p
             JOIN sys.query_store_runtime_stats AS rs ON rs.plan_id = p.plan_id
             WHERE p.query_id = @queryId
@@ -116,7 +121,14 @@ public sealed class QueryStoreReader(string connectionString)
                 FirstExecution: reader.GetDateTimeOffset(7),
                 LastExecution: reader.GetDateTimeOffset(8),
                 IsForced: reader.GetBoolean(9),
-                PlanXml: reader.IsDBNull(10) ? "" : reader.GetString(10)));
+                PlanXml: reader.IsDBNull(10) ? "" : reader.GetString(10))
+            {
+                MinLogicalReads = reader.GetInt64(11),
+                MaxLogicalReads = reader.GetInt64(12),
+                AverageRows = reader.IsDBNull(13) ? 0 : reader.GetDouble(13),
+                MinRows = reader.GetInt64(14),
+                MaxRows = reader.GetInt64(15),
+            });
         }
 
         return plans;

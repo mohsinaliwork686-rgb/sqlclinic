@@ -25,7 +25,8 @@ public sealed record QueryStoreQuery(
 
 /// <summary>
 /// One plan a query has used. Several plans for one query, with very different averages, is the sign of parameter
-/// sniffing: which plan ran depended on the values it was compiled for.
+/// sniffing: which plan ran depended on the values it was compiled for. So is one plan whose reads range far wider
+/// than the rows it returns: the same plan suits some values and not others.
 /// </summary>
 public sealed record QueryStorePlan(
     long PlanId,
@@ -38,4 +39,18 @@ public sealed record QueryStorePlan(
     DateTimeOffset FirstExecution,
     DateTimeOffset LastExecution,
     bool IsForced,
-    string PlanXml);
+    string PlanXml)
+{
+    /// <summary>The fewest logical reads one execution of this plan took.</summary>
+    public long MinLogicalReads { get; init; }
+
+    /// <summary>The most logical reads one execution of this plan took.</summary>
+    public long MaxLogicalReads { get; init; }
+
+    /// <summary>Rows returned per execution, on average.</summary>
+    public double AverageRows { get; init; }
+
+    public long MinRows { get; init; }
+
+    public long MaxRows { get; init; }
+}
