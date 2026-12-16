@@ -77,16 +77,16 @@ internal static class Fixtures
             MaxRows = maxRows,
         };
 
-    /// <summary>A query's totals made from its plans, the way Query Store adds them up.</summary>
-    public static QueryStoreQuery Query(long id, string text, params QueryStorePlan[] plans)
+    /// <summary>A query with its plans, its totals made from them the way Query Store adds them up.</summary>
+    public static (QueryStoreQuery Query, IReadOnlyList<QueryStorePlan> Plans) Query(long id, string text, params QueryStorePlan[] plans)
     {
-        var executions = plans.Sum(p => p.Executions);
-        return new QueryStoreQuery(
-            id, text, executions,
+        var query = new QueryStoreQuery(
+            id, text, plans.Sum(p => p.Executions),
             TotalDurationMs: plans.Sum(p => p.AverageDurationMs * p.Executions),
             TotalCpuMs: plans.Sum(p => p.AverageCpuMs * p.Executions),
             TotalLogicalReads: plans.Sum(p => p.AverageLogicalReads * p.Executions),
             plans.Length, At);
+        return (query, [.. plans.Select(p => p with { QueryId = id })]);
     }
 
     public static readonly DateTimeOffset At = new(2026, 12, 16, 15, 0, 0, TimeSpan.Zero);
