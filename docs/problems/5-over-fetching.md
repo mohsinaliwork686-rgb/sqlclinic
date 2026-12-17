@@ -40,3 +40,10 @@ db.Products.Where(p => p.CategoryId == categoryId)
 No tracking, no `Description`, and a covering index on `(CategoryId) INCLUDE (Sku, Name, Price)` becomes possible.
 SQL Server suggests that index in the fix's plan, and the report lists it as a note: the fix still does a key lookup per
 product, and the index would remove them.
+
+## Measured
+
+On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
+Category 3, 532 products: 30.9 ms before, 3.92 ms after, 7.9 times faster, for about the same pages read (about
+1,700). The slow version allocates 4.9 MB a call against 0.3 MB: 2 MB of descriptions sent and turned into strings
+nobody reads.

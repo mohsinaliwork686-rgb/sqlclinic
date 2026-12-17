@@ -8,9 +8,9 @@
 planted problems, and the tools that find them: an N+1 detector for EF Core, a Query Store reader, and a report that
 explains each finding with evidence.
 
-> **Status: in progress.** Day 3 of 4: the sample app with its five problems and their fixes, the N+1 detector, the
-> Query Store reader, and the report that finds all five problems and none of the fixes. The before-and-after
-> benchmark and its numbers come next. See the [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+> **Status: done.** The sample app with its five problems and their fixes, the N+1 detector, the Query Store reader,
+> the report that finds all five problems and none of the fixes, and a benchmark of each fix on the full data. The
+> [implementation plan](docs/IMPLEMENTATION_PLAN.md) has how it was built and what changed on the way.
 
 ## The patient
 
@@ -29,6 +29,24 @@ and has a doc saying what it is, how it shows up, and what the fix is:
 An index is a change to the table, not to the query, so problem 2's fix reads `fixed.Customers`: the same rows with
 the index on `Email` that `dbo.Customers` lacks. Problem 4's best fix is an index too, so its endpoint uses the other
 fix its doc describes. The docs say why.
+
+## The numbers
+
+Each problem's query against its fix, on the full seed, with [BenchmarkDotNet](https://benchmarkdotnet.org)
+(`bench/SqlClinic.Bench`):
+
+| # | Problem | Before | After | Faster | What changed |
+| - | ------- | -----: | ----: | -----: | ------------ |
+| 1 | N+1 queries | 65.1 ms | 2.56 ms | 25× | 51 commands to 1, for about the same pages read |
+| 2 | Missing index | 13.9 ms | 1.31 ms | 11× | 1,357 pages read to 6: a seek instead of a scan of 100,000 customers |
+| 3 | Function on a column | 65.4 ms | 3.45 ms | 19× | 848 pages to 29: one month of the date index instead of all of it |
+| 4 | Parameter sniffing | 344 ms | 44.6 ms | 7.7× | `Delivered` through the plan compiled for `OnHold`: 749,605 pages to 1,464 |
+| 5 | Over-fetching | 30.9 ms | 3.92 ms | 7.9× | about the same pages, but 2 MB of descriptions not sent: 4.9 MB allocated a call to 0.3 MB |
+
+Every pair is checked to give the same answer before it's timed. Each call makes its own `DbContext`, as a request
+does, and the data is warm, so the times are CPU, memory and round trips rather than disk. Measured on a 2014 MacBook
+Pro with SQL Server 2022 in Docker; a faster machine gives smaller times, but the pages read are the same anywhere.
+[docs/benchmark.md](docs/benchmark.md) has the method, the machine and BenchmarkDotNet's full table.
 
 ## The clinic
 
@@ -94,23 +112,23 @@ The start of what it writes:
 
 | # | Finding | About |
 | - | ------- | ----- |
-| 1 | Plan depends on the value | dbo.Orders (@status), query 8 |
-| 2 | Missing index | dbo.Customers (Email), query 4 |
-| 3 | Large column in a list | dbo.Products (Description), query 14 |
-| 4 | Function on a column | dbo.Orders (OrderDate), query 6 |
+| 1 | Plan depends on the value | dbo.Orders (@status), query 9 |
+| 2 | Missing index | dbo.Customers (Email), query 5 |
+| 3 | Large column in a list | dbo.Products (Description), query 15 |
+| 4 | Function on a column | dbo.Orders (OrderDate), query 7 |
 | 5 | N+1 queries | GET /orders/recent, query 2 |
 
 ## 1. The plan depends on the value of @status
 
-**What was seen.** Query 8 ran one plan, compiled for @status = 'OnHold', for 5 runs. It read between 189 and
+**What was seen.** Query 9 ran one plan, compiled for @status = 'OnHold', for 5 runs. It read between 189 and
 749,605 pages a run while returning 1 row each time: what it reads depends on the value, not on what comes back. A
 plan that suits the value it was compiled for is reused for values it doesn't suit.
 
 **Evidence.**
 
-- Plan 8, compiled for @status = 'OnHold': Index Seek dbo.Orders (IX_Orders_Status), Key Lookup dbo.Orders
+- Plan 9, compiled for @status = 'OnHold': Index Seek dbo.Orders (IX_Orders_Status), Key Lookup dbo.Orders
   (PK_Orders) for Total. 5 runs, 189 to 749,605 reads (average 159,526), 1 row a run.
-- Query Store: query 8, 5 runs, 159,526 logical reads and 95.8 ms a run on average.
+- Query Store: query 9, 5 runs, 159,526 logical reads and 107.1 ms a run on average.
 
 **Suggested fix.** Cover the query, so no value needs key lookups: add the columns the key lookup fetches (Total) to
 IX_Orders_Status. The seek then suits every value, rare or common. ...
@@ -124,14 +142,16 @@ CREATE INDEX IX_Orders_Status ON dbo.Orders (Status) INCLUDE (Total)
 And at the end, every query it read, with the fixes among them:
 
 ```markdown
-- **Query 5**, no finding: 5 runs, 6 reads and 0.10 ms a run, 1 plan; Index Seek fixed.Customers
+- **Query 6**, no finding: 5 runs, 6 reads and 0.11 ms a run, 1 plan; Index Seek fixed.Customers
   (IX_Customers_Email), Key Lookup fixed.Customers (PK_Customers).
   `SELECT TOP(2) [c].[Id], [c].[Name], [c].[E... WHERE [c].[Email] = @email`
-- **Query 10**, no finding: 1 run, 1,464 reads and 47.9 ms a run, 1 plan; Clustered Index Scan dbo.Orders (PK_Orders).
+- **Query 11**, no finding: 1 run, 1,464 reads and 60.7 ms a run, 1 plan; Clustered Index Scan dbo.Orders (PK_Orders).
   `SELECT TOP(2) COUNT(*) AS [Orders], COALES... WHERE [o].[Status] = 'Delivered' ) AS [o0] GROUP BY [o0].[Key]`
   - SQL Server's plan suggests an index on dbo.Orders (Status) INCLUDE (Total), estimated 88% cheaper.
     IX_Orders_Status already starts with Status, so it's about covering the query.
 ```
+
+The whole report from that run is in [docs/sample-report.md](docs/sample-report.md).
 
 ## Run it
 
@@ -163,6 +183,12 @@ and edit it; compose and the API both read `SQLCLINIC_SA_PASSWORD`.
 
 `seed --small` loads the test-sized data (about 72,000 rows) in a few seconds.
 
+To time each problem against its fix, on the full seed (about five minutes):
+
+```bash
+dotnet run -c Release --project bench/SqlClinic.Bench
+```
+
 ## Tests
 
 ```bash
@@ -177,6 +203,9 @@ report scan where they should seek, the status query's plan depends on which sta
 receives more than ten times the bytes it needs. Each fix is shown to do what its doc says and to answer the same.
 Then the clinic against them: the detector's exact counts, Query Store's ranking and plans per query, and the report
 on the `report` command's workload, which finds each of the five problems once and flags none of the fixes.
+
+The tests prove what each problem and fix do, not how long they take: a timing assertion fails whenever the machine
+is busy, so time is the benchmark's job.
 
 ## Licence
 

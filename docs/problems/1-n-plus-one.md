@@ -32,3 +32,9 @@ round trips whatever `take` is.
 The clinic's N+1 detector finds this from the commands themselves: it groups a request's commands by their SQL shape
 and flags a shape that repeats. The report adds Query Store's count for that shape, and says the plan is fine: every
 one of the commands seeks.
+
+## Measured
+
+On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
+With `take=50`: 65.1 ms before, 2.56 ms after, 25 times faster. Both versions read about the same pages (about 670
+and 730); the difference is 51 commands against 1.

@@ -38,3 +38,9 @@ db.Orders.Where(o => o.OrderDate >= from && o.OrderDate < to)
 
 Half-open (`>=` the first, `<` the next month's first) so the last day's late orders count and nothing counts twice.
 That's an `Index Seek` that reads one month of the index.
+
+## Measured
+
+On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
+For March 2025: 65.4 ms before, 3.45 ms after, 19 times faster. 848 pages read to 29, and no `DATEPART` worked out
+for 250,000 dates.

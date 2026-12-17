@@ -47,3 +47,9 @@ An index is a change to the table, not to the query, so it can't sit behind its 
   fixed one seeks `IX_Customers_Email` and reads a handful of pages, and the two tables hold the same rows.
 
 In a real app there's one table and the fix is the one `CREATE INDEX`, or the `HasIndex` line and a migration.
+
+## Measured
+
+On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
+13.9 ms before, 1.31 ms after, 11 times faster: 1,357 pages read to 6. What's left is mostly the round trip and EF
+Core.

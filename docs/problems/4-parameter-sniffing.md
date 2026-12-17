@@ -64,3 +64,10 @@ The covering index is still the better fix here, and it's what the clinic's repo
 key lookup fetches (`Total`) from the plan. But an index on `dbo.Orders` changes the plan of the broken endpoint too,
 so the sample can't add it without fixing the problem it's there to show. `ParameterSniffingTests` checks that the
 fixed endpoint gets a plan per status in either order, and that it agrees with the slow one for every status.
+
+## Measured
+
+On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
+`Delivered` through the plan compiled for `OnHold`: 344 ms and 749,605 pages a run. Through its own plan, as the fix
+gives it: 44.6 ms and 1,464 pages, 7.7 times faster. The covering index would read less again; it isn't measured,
+for the reason above.
