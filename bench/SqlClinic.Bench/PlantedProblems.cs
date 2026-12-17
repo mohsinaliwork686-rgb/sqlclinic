@@ -13,6 +13,7 @@ namespace SqlClinic.Bench;
 /// context, as a request does, so both sides pay the same to set one up and take a connection from the pool. The
 /// HTTP layer and the N+1 detector are left out: this measures the queries.
 /// </summary>
+[Config(typeof(KeepSlowCallsConfig))]
 [MemoryDiagnoser]
 [GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 [CategoriesColumn]
