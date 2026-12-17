@@ -8,6 +8,10 @@
 planted problems, and the tools that find them: an N+1 detector for EF Core, a Query Store reader, and a report that
 explains each finding with evidence.
 
+**Result:** on about a million rows, the report finds all five planted problems, each with its evidence, and flags
+none of their fixes. Measured with BenchmarkDotNet, each fix makes the typical call 7.7 to 26 times faster: parameter
+sniffing from 359 ms to 46 ms, the N+1 from 68 ms to 2.6 ms. [How it was measured](docs/benchmark.md)
+
 > **Status: done.** The sample app with its five problems and their fixes, the N+1 detector, the Query Store reader,
 > the report that finds all five problems and none of the fixes, and a benchmark of each fix on the full data. The
 > [implementation plan](docs/IMPLEMENTATION_PLAN.md) has how it was built and what changed on the way.
@@ -35,16 +39,17 @@ fix its doc describes. The docs say why.
 Each problem's query against its fix, on the full seed, with [BenchmarkDotNet](https://benchmarkdotnet.org)
 (`bench/SqlClinic.Bench`):
 
-| # | Problem | Before | After | Faster | What changed |
-| - | ------- | -----: | ----: | -----: | ------------ |
-| 1 | N+1 queries | 65.1 ms | 2.56 ms | 25× | 51 commands to 1, for about the same pages read |
-| 2 | Missing index | 13.9 ms | 1.31 ms | 11× | 1,357 pages read to 6: a seek instead of a scan of 100,000 customers |
-| 3 | Function on a column | 65.4 ms | 3.45 ms | 19× | 848 pages to 29: one month of the date index instead of all of it |
-| 4 | Parameter sniffing | 344 ms | 44.6 ms | 7.7× | `Delivered` through the plan compiled for `OnHold`: 749,605 pages to 1,464 |
-| 5 | Over-fetching | 30.9 ms | 3.92 ms | 7.9× | about the same pages, but 2 MB of descriptions not sent: 4.9 MB allocated a call to 0.3 MB |
+| # | Problem | Typical call, before → after | Slow call (95th percentile) | Faster | What changed |
+| - | ------- | ---------------------------- | --------------------------- | -----: | ------------ |
+| 1 | N+1 queries | 67.7 → 2.64 ms | 122 → 3.46 ms | 26× | 51 commands to 1, for about the same pages read |
+| 2 | Missing index | 14.4 → 1.37 ms | 23.5 → 2.23 ms | 11× | 1,357 pages read to 6: a seek instead of a scan of 100,000 customers |
+| 3 | Function on a column | 70.7 → 3.67 ms | 117 → 6.75 ms | 19× | 848 pages to 29: one month of the date index instead of all of it |
+| 4 | Parameter sniffing | 359 → 46.3 ms | 587 → 58.1 ms | 7.7× | `Delivered` through the plan compiled for `OnHold`: 749,605 pages to 1,464 |
+| 5 | Over-fetching | 33.4 → 4.02 ms | 45.3 → 5.54 ms | 8.3× | about the same pages, but 2 MB of descriptions not sent: 4.9 MB allocated a call to 0.3 MB |
 
-Every pair is checked to give the same answer before it's timed. Each call makes its own `DbContext`, as a request
-does, and the data is warm, so the times are CPU, memory and round trips rather than disk. Measured on a 2014 MacBook
+The typical call is the median, and "Faster" compares medians. Every call is kept, slow ones included, and every
+pair is checked to give the same answer before it's timed. Each call makes its own `DbContext`, as a request does,
+and the data is warm, so the times are CPU, memory and round trips rather than disk. Measured on a 2014 MacBook
 Pro with SQL Server 2022 in Docker; a faster machine gives smaller times, but the pages read are the same anywhere.
 [docs/benchmark.md](docs/benchmark.md) has the method, the machine and BenchmarkDotNet's full table.
 
@@ -153,6 +158,24 @@ And at the end, every query it read, with the fixes among them:
 
 The whole report from that run is in [docs/sample-report.md](docs/sample-report.md).
 
+## What broke
+
+- **The missing index left no hint.** SQL Server adds a missing-index hint to a plan that needs one, and the report
+  was going to read it. But the email lookup's plan is trivial, and SQL Server skips that check for trivial plans, so
+  there was no hint to read. The report now reads the scan itself: a big table, a filter on a column no index starts
+  with, and a few rows kept. A test runs that rule on a captured plan that has no hint.
+- **The date index came out bigger than the table.** Run on the full seed, the monthly sales query scanned
+  `PK_Orders`, not `IX_Orders_OrderDate` as its doc said. The bulk load had filled the date index in random order and
+  left it 56% full: 2,240 pages, more than the table's 1,899. The seeder now rebuilds the indexes after loading (856
+  pages), and the tests check that the scan is of the date index.
+- **Parameter sniffing hid from the first rule.** Run the rare status first, as after a restart, and Query Store
+  keeps one plan, so a rule that looked for several plans per query found nothing. The reader now returns each
+  plan's fewest and most reads, and the report flags a plan whose reads range ten times wider than its rows: 189 to
+  749,605 pages, for one row each time, on the full seed.
+- **Over-fetching didn't show in the reads.** The slow price list and its fix read about the same pages, so a rule
+  on reads, or a benchmark that only counted them, would call them equal. The report reads the large column in what
+  a query returns, and the benchmark's memory column shows the cost: 4.9 MB allocated a call against 0.3 MB.
+
 ## Run it
 
 You need the .NET 10 SDK and Docker.
@@ -183,7 +206,7 @@ and edit it; compose and the API both read `SQLCLINIC_SA_PASSWORD`.
 
 `seed --small` loads the test-sized data (about 72,000 rows) in a few seconds.
 
-To time each problem against its fix, on the full seed (about five minutes):
+To time each problem against its fix, on the full seed (five to ten minutes):
 
 ```bash
 dotnet run -c Release --project bench/SqlClinic.Bench
