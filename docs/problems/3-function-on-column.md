@@ -42,5 +42,5 @@ That's an `Index Seek` that reads one month of the index.
 ## Measured
 
 On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
-For March 2025: 65.4 ms before, 3.45 ms after, 19 times faster. 848 pages read to 29, and no `DATEPART` worked out
+For March 2025, the typical call (the median): 70.7 ms before, 3.67 ms after, 19 times faster. 848 pages read to 29, and no `DATEPART` worked out
 for 250,000 dates.

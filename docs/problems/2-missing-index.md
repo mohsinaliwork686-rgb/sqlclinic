@@ -51,5 +51,5 @@ In a real app there's one table and the fix is the one `CREATE INDEX`, or the `H
 ## Measured
 
 On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
-13.9 ms before, 1.31 ms after, 11 times faster: 1,357 pages read to 6. What's left is mostly the round trip and EF
-Core.
+The typical call (the median): 14.4 ms before, 1.37 ms after, 11 times faster: 1,357 pages read to 6. What's left is
+mostly the round trip and EF Core.

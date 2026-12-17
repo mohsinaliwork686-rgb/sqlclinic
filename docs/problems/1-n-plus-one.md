@@ -36,5 +36,6 @@ one of the commands seeks.
 ## Measured
 
 On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
-With `take=50`: 65.1 ms before, 2.56 ms after, 25 times faster. Both versions read about the same pages (about 670
+With `take=50`, the typical call (the median): 67.7 ms before, 2.64 ms after, 26 times faster; one call in twenty
+took over 122 ms before, and over 3.46 ms after. Both versions read about the same pages (about 670
 and 730); the difference is 51 commands against 1.

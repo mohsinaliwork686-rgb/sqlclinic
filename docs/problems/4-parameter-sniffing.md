@@ -68,6 +68,6 @@ fixed endpoint gets a plan per status in either order, and that it agrees with t
 ## Measured
 
 On the full seed, [the benchmark](../benchmark.md) times the endpoint's query against the fix.
-`Delivered` through the plan compiled for `OnHold`: 344 ms and 749,605 pages a run. Through its own plan, as the fix
-gives it: 44.6 ms and 1,464 pages, 7.7 times faster. The covering index would read less again; it isn't measured,
+`Delivered` through the plan compiled for `OnHold`: 359 ms for the typical call (the median) and 749,605 pages.
+Through its own plan, as the fix gives it: 46.3 ms and 1,464 pages, 7.7 times faster. The covering index would read less again; it isn't measured,
 for the reason above.

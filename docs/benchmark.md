@@ -8,18 +8,19 @@
 
 On the full seed (100,000 customers, 10,000 products, 250,000 orders, 624,786 order lines), 17 Dec 2026:
 
-| # | Problem | Before | After | Faster | Reads a run, before → after | Allocated, before → after |
-| - | ------- | -----: | ----: | -----: | --------------------------- | ------------------------- |
-| 1 | N+1 queries | 65.1 ms | 2.56 ms | 25× | about 670 → about 730, in 51 commands → 1 | 1,240 KB → 184 KB |
-| 2 | Missing index | 13.9 ms | 1.31 ms | 11× | 1,357 → 6 | 82 KB → 82 KB |
-| 3 | Function on a column | 65.4 ms | 3.45 ms | 19× | 848 → 29 | 93 KB → 86 KB |
-| 4 | Parameter sniffing | 344 ms | 44.6 ms | 7.7× | 749,605 → 1,464 | 141 KB → 98 KB |
-| 5 | Over-fetching | 30.9 ms | 3.92 ms | 7.9× | about 1,700 → about 1,700 | 4,864 KB → 306 KB |
+| # | Problem | Median, before → after | 95th percentile, before → after | Faster | Commands | Reads a call | Allocated a call |
+| - | ------- | ---------------------- | ------------------------------- | -----: | -------- | ------------ | ---------------- |
+| 1 | N+1 queries | 67.7 → 2.64 ms | 122 → 3.46 ms | 26× | 51 → 1 | about 670 → about 730 | 1,231 → 184 KB |
+| 2 | Missing index | 14.4 → 1.37 ms | 23.5 → 2.23 ms | 11× | 1 → 1 | 1,357 → 6 | 85 → 82 KB |
+| 3 | Function on a column | 70.7 → 3.67 ms | 117 → 6.75 ms | 19× | 1 → 1 | 848 → 29 | 93 → 86 KB |
+| 4 | Parameter sniffing | 359 → 46.3 ms | 587 → 58.1 ms | 7.7× | 1 → 1 | 749,605 → 1,464 | 141 → 100 KB |
+| 5 | Over-fetching | 33.4 → 4.02 ms | 45.3 → 5.54 ms | 8.3× | 1 → 1 | about 1,700 → about 1,700 | 4,865 → 306 KB |
 
-"Before" and "After" are BenchmarkDotNet's means; "Faster" is one over the other. Reads are SQL Server's logical
-reads a run for the benchmark's own inputs, from the plan cache after a run (problem 1's before is the orders query,
-about 170, plus 50 line queries at about 10 each; a few vary by a page or two from run to run). Allocated is managed memory in the app per call, from
-BenchmarkDotNet's memory diagnoser.
+The median is the typical call and the 95th percentile the slow one: one call in twenty took longer. "Faster" is
+the median before over the median after. Commands are what EF Core sent for one call. Reads are SQL Server's logical
+reads a call for the benchmark's own inputs, from the plan cache after a run (problem 1's before is the orders query,
+about 170, plus 50 line queries at about 10 each; a few vary by a page or two from call to call). Allocated is
+managed memory in the app a call, from BenchmarkDotNet's memory diagnoser.
 
 What each row says:
 
@@ -27,7 +28,7 @@ What each row says:
    commands' worth of work in EF Core and the driver. Across a real network, where a round trip costs more than it
    does to a container on the same machine, the gap gets wider.
 2. **Missing index.** A scan of 100,000 customers against a seek to one, through `fixed.Customers`, the same rows
-   with `IX_Customers_Email` (see the [problem's doc](problems/2-missing-index.md)). The 1.3 ms left is mostly the round
+   with `IX_Customers_Email` (see the [problem's doc](problems/2-missing-index.md)). The 1.4 ms left is mostly the round
    trip and EF Core.
 3. **Function on a column.** Both versions use `IX_Orders_OrderDate`. Through `DATEPART` SQL Server reads all of it
    and works out the year and month of 250,000 dates; through the range it seeks to one month and reads 29 pages.
@@ -57,9 +58,14 @@ What each row says:
 - **Warm data.** The database fits in SQL Server's memory, and BenchmarkDotNet's warm-up runs every query before
   timing it, so the numbers are CPU, memory and round trips, not disk. That's how a busy app's hot tables behave;
   from cold, the scans would cost more.
-- **BenchmarkDotNet's defaults.** Each benchmark in its own process, a pilot stage to choose how many calls make an
-  iteration, warm-up iterations, then at least 15 measured ones, more until the error is small, with outliers
-  removed. The full table, with error, standard deviation, median and GC counts, is below.
+- **Every call kept.** BenchmarkDotNet's defaults otherwise: each benchmark in its own process, a pilot stage to
+  choose how many calls make an iteration, warm-up iterations, then at least 15 measured ones, more until the error
+  is small. Its default also drops the slowest measurements as outliers; a slow call is part of what a user waits
+  for, so `KeepSlowCallsConfig` keeps them, and the median and 95th percentile describe every call that was timed.
+- **A machine in ordinary use.** The laptop was doing its usual work alongside (a load average of about 5), so the
+  slow calls include whatever else it was doing, as a server's would. The medians are steady: an earlier run that
+  dropped outliers had means within 10% of them. The full table, with mean, error, standard deviation and GC counts,
+  is below.
 
 ## The machine
 
@@ -75,7 +81,7 @@ which grows with the cost of a round trip.
 ```bash
 docker compose up -d
 dotnet run --project samples/OrderApi -- seed          # the full seed; the benchmark refuses a smaller one
-dotnet run -c Release --project bench/SqlClinic.Bench  # about five minutes
+dotnet run -c Release --project bench/SqlClinic.Bench  # five to ten minutes
 ```
 
 Arguments go to BenchmarkDotNet: `-- --filter '*PriceList*'` runs one problem, `-- --job short` a quicker, rougher
@@ -88,25 +94,27 @@ BenchmarkDotNet v0.15.8, macOS Monterey 12.7.6 (21H1320) [Darwin 21.6.0]
 Intel Core i7-4980HQ CPU 2.80GHz (Haswell), 1 CPU, 8 logical and 4 physical cores
 .NET SDK 10.0.302
   [Host]     : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
-  DefaultJob : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+  Job-AOEBPB : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v3
+
+OutlierMode=DontRemove
 ```
+| Method               | Categories              | Mean       | Error      | StdDev      | Median     | P95        | Ratio | RatioSD | Gen0     | Gen1     | Allocated  | Alloc Ratio |
+|--------------------- |------------------------ |-----------:|-----------:|------------:|-----------:|-----------:|------:|--------:|---------:|---------:|-----------:|------------:|
+| RecentOrders         | 1. N+1 queries          |  79.294 ms | 14.1377 ms |  41.6854 ms |  67.685 ms | 121.665 ms |  1.10 |    0.63 | 333.3333 |        - | 1231.36 KB |        1.00 |
+| RecentOrdersFixed    | 1. N+1 queries          |   2.756 ms |  0.1051 ms |   0.3099 ms |   2.643 ms |   3.458 ms |  0.04 |    0.01 |  54.6875 |        - |  184.31 KB |        0.15 |
+|                      |                         |            |            |             |            |            |       |         |          |          |            |             |
+| CustomerByEmail      | 2. Missing index        |  16.395 ms |  2.0242 ms |   5.9684 ms |  14.405 ms |  23.467 ms |  1.06 |    0.43 |        - |        - |   84.62 KB |        1.00 |
+| CustomerByEmailFixed | 2. Missing index        |   1.571 ms |  0.3037 ms |   0.8956 ms |   1.369 ms |   2.234 ms |  0.10 |    0.06 |  23.4375 |        - |   82.04 KB |        0.97 |
+|                      |                         |            |            |             |            |            |       |         |          |          |            |             |
+| MonthlySales         | 3. Function on a column |  79.931 ms |  6.7718 ms |  19.9669 ms |  70.715 ms | 116.551 ms |  1.04 |    0.32 |        - |        - |   92.92 KB |        1.00 |
+| MonthlySalesFixed    | 3. Function on a column |   4.151 ms |  0.3887 ms |   1.1460 ms |   3.671 ms |   6.746 ms |  0.05 |    0.02 |  23.4375 |        - |   86.15 KB |        0.93 |
+|                      |                         |            |            |             |            |            |       |         |          |          |            |             |
+| StatusStats          | 4. Parameter sniffing   | 397.938 ms | 46.8933 ms | 138.2659 ms | 358.901 ms | 587.342 ms |  1.05 |    0.40 |        - |        - |  140.93 KB |        1.00 |
+| StatusStatsFixed     | 4. Parameter sniffing   |  48.057 ms |  1.6435 ms |   4.8459 ms |  46.337 ms |  58.083 ms |  0.13 |    0.02 |        - |        - |   99.55 KB |        0.71 |
+|                      |                         |            |            |             |            |            |       |         |          |          |            |             |
+| PriceList            | 5. Over-fetching        |  35.133 ms |  1.6801 ms |   4.9539 ms |  33.437 ms |  45.313 ms |  1.02 |    0.19 | 888.8889 | 444.4444 | 4864.97 KB |        1.00 |
+| PriceListFixed       | 5. Over-fetching        |   4.295 ms |  0.2134 ms |   0.6293 ms |   4.016 ms |   5.536 ms |  0.12 |    0.02 |  93.7500 |   7.8125 |  305.55 KB |        0.06 |
 
-| Method               | Categories              | Mean       | Error     | StdDev    | Median     | Ratio | RatioSD | Gen0     | Gen1     | Gen2    | Allocated  | Alloc Ratio |
-|--------------------- |------------------------ |-----------:|----------:|----------:|-----------:|------:|--------:|---------:|---------:|--------:|-----------:|------------:|
-| RecentOrders         | 1. N+1 queries          |  65.060 ms | 3.3036 ms | 9.1542 ms |  60.584 ms |  1.02 |    0.19 | 333.3333 |        - |       - | 1239.59 KB |        1.00 |
-| RecentOrdersFixed    | 1. N+1 queries          |   2.556 ms | 0.0504 ms | 0.0495 ms |   2.557 ms |  0.04 |    0.00 |  54.6875 |        - |       - |  184.11 KB |        0.15 |
-|                      |                         |            |           |           |            |       |         |          |          |         |            |             |
-| CustomerByEmail      | 2. Missing index        |  13.857 ms | 0.2166 ms | 0.1808 ms |  13.779 ms |  1.00 |    0.02 |  15.6250 |        - |       - |   82.36 KB |        1.00 |
-| CustomerByEmailFixed | 2. Missing index        |   1.305 ms | 0.0261 ms | 0.0502 ms |   1.290 ms |  0.09 |    0.00 |  25.3906 |        - |       - |   81.66 KB |        0.99 |
-|                      |                         |            |           |           |            |       |         |          |          |         |            |             |
-| MonthlySales         | 3. Function on a column |  65.364 ms | 0.3962 ms | 0.3093 ms |  65.224 ms |  1.00 |    0.01 |        - |        - |       - |    92.9 KB |        1.00 |
-| MonthlySalesFixed    | 3. Function on a column |   3.449 ms | 0.0677 ms | 0.1168 ms |   3.404 ms |  0.05 |    0.00 |  23.4375 |        - |       - |    85.9 KB |        0.92 |
-|                      |                         |            |           |           |            |       |         |          |          |         |            |             |
-| StatusStats          | 4. Parameter sniffing   | 343.900 ms | 2.2138 ms | 1.8486 ms | 343.651 ms |  1.00 |    0.01 |        - |        - |       - |  140.95 KB |        1.00 |
-| StatusStatsFixed     | 4. Parameter sniffing   |  44.584 ms | 0.3417 ms | 0.2854 ms |  44.502 ms |  0.13 |    0.00 |        - |        - |       - |   97.85 KB |        0.69 |
-|                      |                         |            |           |           |            |       |         |          |          |         |            |             |
-| PriceList            | 5. Over-fetching        |  30.948 ms | 0.9510 ms | 2.7287 ms |  29.929 ms |  1.01 |    0.12 | 916.6667 | 333.3333 | 83.3333 | 4863.52 KB |        1.00 |
-| PriceListFixed       | 5. Over-fetching        |   3.916 ms | 0.0677 ms | 0.0565 ms |   3.897 ms |  0.13 |    0.01 |  93.7500 |   7.8125 |       - |  305.73 KB |        0.06 |
-
-Problem 1's slow benchmark is the noisiest (11 outliers removed, 96 to 176 ms, and a standard deviation of 9 ms):
-51 round trips give the timing 51 chances to catch a slow one.
+With every call kept, the standard deviations are wide: a handful of calls took several times the median (problem
+4's slowest 1.39 s, problem 1's 336 ms), and they pull the means up. The medians and percentiles are the numbers to
+read.
