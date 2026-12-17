@@ -291,3 +291,33 @@ report, and a last pass over the docs.
   price list's descriptions (493 rows, about 2 MB a run), `DATEPART` on the order date, and the N+1 (150 runs of the
   lines query). It flagged none of the fixes.
 - **Tests:** 71 without Docker, 57 against SQL Server, about 35 seconds for the lot locally.
+
+**Day 4.**
+
+- **The benchmark times the queries, not the endpoints.** It calls the same static methods the endpoints do, with the
+  values the `report` command's workload uses, and makes a `DbContext` per call as a request does. HTTP and the N+1
+  detector would add the same cost to both sides and hide the difference, so they're left out.
+- **Each pair is checked before it's timed.** The program runs every problem and its fix once on the full seed and
+  compares the answers as JSON, so a fix that got faster by answering something else can't get into the table. The
+  tests check the same on the small seed. It also refuses to run on anything but the full seed.
+- **Problem 4 has its own setup.** Its slow benchmark empties the database's plan cache and runs `OnHold` once, so
+  every timed `Delivered` goes through the plan compiled for `OnHold`, as after a restart. The plan cache after the
+  run showed that plan, with its key lookup, at 189 reads for `OnHold` and 749,605 for each `Delivered`.
+- **Results on the full seed:** N+1 65.1 ms to 2.56 ms (25 times), the missing index 13.9 to 1.31 ms (11), `DATEPART`
+  65.4 to 3.45 ms (19), the borrowed plan 344 to 44.6 ms (7.7), over-fetching 30.9 to 3.92 ms (7.9). Day 1's problem
+  4 numbers (909 and 90 ms) were single runs before the index rebuild; these are BenchmarkDotNet's means on warm data.
+- **Over-fetching shows in memory, not reads.** Day 3 found both price lists read about the same pages; they still
+  differ by eight times in time, and the memory diagnoser says why: 4.9 MB allocated a call against 0.3 MB, the 2 MB
+  of descriptions turned into strings nobody reads.
+- **The reads in the README are for the benchmark's own inputs,** read from the plan cache after a run, not the
+  report's: the report's workload runs three months and three categories, so its reads are averages. For March and
+  category 3 they're 29 and about 1,700 pages.
+- **N+1 is the noisiest.** 51 round trips give the timing 51 chances to catch a slow one: BenchmarkDotNet removed 11
+  outliers and the standard deviation is 9 ms, against well under 1 ms for the rest. Over a real network the gap would
+  grow, because each of the 51 commands pays the round trip.
+- **The benchmark needs the ASP.NET Core framework.** The sample's types are in a web app, so `SqlClinic.Bench`
+  references `Microsoft.AspNetCore.App` to load them.
+- **CI builds the benchmark and checks its formatting, but doesn't run it.** It needs the full seed and about five
+  minutes, and times on a shared runner wouldn't mean much.
+- **The sample report is committed** as `docs/sample-report.md`, from the `report` command on the full seed. Query
+  Store numbered the queries one higher than in day 3's run, so the README's excerpt now matches the committed file.
