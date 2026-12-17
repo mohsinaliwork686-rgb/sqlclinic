@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/bench/">
+    <Project Path="bench/SqlClinic.Bench/SqlClinic.Bench.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/OrderApi/OrderApi.csproj" />
   </Folder>
